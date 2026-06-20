@@ -1,5 +1,7 @@
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -62,6 +64,12 @@ public class Main {
                 continue;
             }
 
+            String executablePath = findExecutableInPath(name);
+            if (executablePath != null) {
+                runExternalCommand(executablePath, parts);
+                continue;
+            }
+
             System.out.println(name + ": not found");
         }
     }
@@ -76,17 +84,46 @@ public class Main {
             return null;
         }
 
+        boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
+        String[] extensions = {""};
+        if (isWindows) {
+            String pathext = System.getenv("PATHEXT");
+            if (pathext != null && !pathext.isEmpty()) {
+                String[] extParts = pathext.split(";");
+                extensions = new String[extParts.length + 1];
+                extensions[0] = "";
+                for (int i = 0; i < extParts.length; i++) {
+                    extensions[i + 1] = extParts[i].toLowerCase();
+                }
+            }
+        }
+
         String[] paths = pathEnv.split(File.pathSeparator);
         for (String dir : paths) {
             if (dir == null || dir.isEmpty()) {
                 continue;
             }
-            File candidate = new File(dir, command);
-            if (candidate.isFile() && candidate.canExecute()) {
-                return candidate.getPath();
+            for (String ext : extensions) {
+                File candidate = new File(dir, command + ext);
+                if (candidate.isFile() && candidate.canExecute()) {
+                    return candidate.getPath();
+                }
             }
         }
 
         return null;
+    }
+
+    private static void runExternalCommand(String executablePath, String[] parts) throws Exception {
+        List<String> command = new ArrayList<>();
+        command.add(executablePath);
+        for (int i = 1; i < parts.length; i++) {
+            command.add(parts[i]);
+        }
+
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.inheritIO();
+        Process process = builder.start();
+        process.waitFor();
     }
 }
