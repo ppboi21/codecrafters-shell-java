@@ -4,13 +4,13 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 
 public class Main {
-    private static int nextJobId = 1;
     private static class Job {
         int id;
         Process proc;
@@ -207,7 +207,18 @@ public class Main {
             if (executablePath != null) {
                 Process proc = runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile, stderrAppend);
                 if (background) {
-                    int jobId = nextJobId++;
+                    int jobId;
+                    if (jobs.isEmpty()) {
+                        jobId = 1;
+                    } else {
+                        int maxId = -1;
+                        for (Integer id : jobs.keySet()) {
+                            if (id > maxId) {
+                                maxId = id;
+                            }
+                        }
+                        jobId = maxId + 1;
+                    }
                     jobs.put(jobId, new Job(jobId, proc, trimmed));
                     System.out.println("[" + jobId + "] " + proc.pid());
                     continue;
@@ -409,10 +420,9 @@ public class Main {
             }
         }
         List<Integer> toRemove = new ArrayList<>();
-        for (int id = 1; id < nextJobId; id++) {
-            if (!jobs.containsKey(id)) {
-                continue;
-            }
+        List<Integer> ids = new ArrayList<>(jobs.keySet());
+        Collections.sort(ids);
+        for (Integer id : ids) {
             Job j = jobs.get(id);
             boolean running = j.proc.isAlive();
             if (!showAll && running) {
