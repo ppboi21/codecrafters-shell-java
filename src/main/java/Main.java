@@ -50,6 +50,27 @@ public class Main {
                 continue;
             }
 
+            if (name.equals("cd")) {
+                if (parts.length > 1) {
+                    String target = parts[1];
+                    if (target.startsWith("/")) {
+                        File dir = new File(target);
+                        if (dir.isDirectory()) {
+                            // update the JVM's idea of the working directory
+                            System.setProperty("user.dir", dir.getCanonicalPath());
+                        } else {
+                            System.out.println("cd: " + target + ": No such file or directory");
+                        }
+                    } else {
+                        // For this stage we only handle absolute paths; ignore others
+                        System.out.println("cd: " + target + ": No such file or directory");
+                    }
+                } else {
+                    System.out.println("cd: missing operand");
+                }
+                continue;
+            }
+
             if (name.equals("type")) {
                 if (parts.length > 1) {
                     String target = parts[1];
@@ -80,7 +101,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String command) {
-        return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd");
+        return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd");
     }
 
     private static String findExecutableInPath(String command) {
@@ -128,6 +149,8 @@ public class Main {
         }
 
         ProcessBuilder builder = new ProcessBuilder(command);
+        // Ensure external processes run in the shell's current working directory
+        builder.directory(new File(System.getProperty("user.dir")));
         builder.inheritIO();
         Process process = builder.start();
         process.waitFor();
