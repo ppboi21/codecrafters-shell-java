@@ -45,6 +45,11 @@ public class Main {
                 continue;
             }
 
+            if (name.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+                continue;
+            }
+
             if (name.equals("type")) {
                 if (parts.length > 1) {
                     String target = parts[1];
@@ -75,7 +80,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String command) {
-        return command.equals("echo") || command.equals("exit") || command.equals("type");
+        return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd");
     }
 
     private static String findExecutableInPath(String command) {
