@@ -43,7 +43,12 @@ public class Main {
             }
 
             if (name.equals("type")) {
-                System.out.println(name + " is a shell builtin");
+                if (parts.length > 1) {
+                    String target = parts[1];
+                    System.out.println(target + " is a shell builtin");
+                } else {
+                    System.out.println(name + ": not found");
+                }
                 continue;
             }
 
