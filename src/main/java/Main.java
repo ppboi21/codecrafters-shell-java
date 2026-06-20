@@ -115,145 +115,165 @@ public class Main {
                 }
             }
             if (pipeIndex != -1) {
-                if (pipeIndex == 0 || pipeIndex == parts.length - 1) {
+                List<String[]> stages = new ArrayList<>();
+                int start = 0;
+                boolean pipelineError = false;
+                for (int i = 0; i <= parts.length; i++) {
+                    if (i == parts.length || parts[i].equals("|")) {
+                        if (start == i) {
+                            printStdErr("syntax error: unexpected pipe", stderrRedirectFile, stderrAppend);
+                            pipelineError = true;
+                            break;
+                        }
+                        stages.add(Arrays.copyOfRange(parts, start, i));
+                        start = i + 1;
+                    }
+                }
+                if (pipelineError) {
+                    continue;
+                }
+                if (stages.isEmpty()) {
                     printStdErr("syntax error: unexpected pipe", stderrRedirectFile, stderrAppend);
                     continue;
                 }
-                String[] leftParts = Arrays.copyOfRange(parts, 0, pipeIndex);
-                String[] rightParts = Arrays.copyOfRange(parts, pipeIndex + 1, parts.length);
-                boolean leftBuiltin = isBuiltin(leftParts[0]);
-                boolean rightBuiltin = isBuiltin(rightParts[0]);
-                String leftExec = leftBuiltin ? null : findExecutableInPath(leftParts[0]);
-                String rightExec = rightBuiltin ? null : findExecutableInPath(rightParts[0]);
-                if (!leftBuiltin && leftExec == null) {
-                    printStdErr(leftParts[0] + ": not found", stderrRedirectFile, stderrAppend);
-                    continue;
-                }
-                if (!rightBuiltin && rightExec == null) {
-                    printStdErr(rightParts[0] + ": not found", stderrRedirectFile, stderrAppend);
-                    continue;
-                }
 
-                try {
-                    if (leftBuiltin && !rightBuiltin) {
-                        ProcessBuilder rightBuilder = new ProcessBuilder(Arrays.asList(rightParts));
-                        rightBuilder.directory(new File(System.getProperty("user.dir")));
-                        rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                        rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        Process right = rightBuilder.start();
+                java.io.InputStream currentIn = null;
+                List<Process> processes = new ArrayList<>();
+                List<Thread> threads = new ArrayList<>();
+                for (int stageIndex = 0; stageIndex < stages.size(); stageIndex++) {
+                    String[] stage = stages.get(stageIndex);
+                    boolean builtin = isBuiltin(stage[0]);
+                    if (!builtin && findExecutableInPath(stage[0]) == null) {
+                        printStdErr(stage[0] + ": not found", stderrRedirectFile, stderrAppend);
+                        pipelineError = true;
+                        break;
+                    }
+                    boolean last = stageIndex == stages.size() - 1;
+                    java.io.OutputStream outStream = System.out;
+                    java.io.OutputStream errStream = System.err;
+                    java.io.InputStream nextIn = null;
 
-                        Thread leftThread = new Thread(() -> {
-                            try {
-                                runBuiltin(leftParts[0], leftParts, null, right.getOutputStream(), System.err);
-                            } catch (Exception e) {
-                            } finally {
-                                try { right.getOutputStream().close(); } catch (Exception ex) {}
-                            }
-                        });
-                        leftThread.start();
-
-                        if (background) {
-                            int jobId = jobs.isEmpty() ? 1 : Collections.max(jobs.keySet()) + 1;
-                            jobs.put(jobId, new Job(jobId, right, trimmed));
-                            System.out.println("[" + jobId + "] " + right.pid());
-                            continue;
-                        } else {
-                            try { leftThread.join(); } catch (InterruptedException e) {}
-                            right.waitFor();
-                            continue;
-                        }
-                    } else if (!leftBuiltin && rightBuiltin) {
-                        ProcessBuilder leftBuilder = new ProcessBuilder(Arrays.asList(leftParts));
-                        leftBuilder.directory(new File(System.getProperty("user.dir")));
-                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                        Process left = leftBuilder.start();
-
-                        java.io.OutputStream outStream = System.out;
-                        java.io.OutputStream errStream = System.err;
-                        if (stdoutRedirectFile != null) {
-                            outStream = new FileOutputStream(stdoutRedirectFile, stdoutAppend);
-                        }
-                        if (stderrRedirectFile != null) {
-                            errStream = new FileOutputStream(stderrRedirectFile, stderrAppend);
-                        }
-
-                        runBuiltin(rightParts[0], rightParts, left.getInputStream(), outStream, errStream);
-
-                        try { left.waitFor(); } catch (InterruptedException e) {}
-                        if (outStream instanceof FileOutputStream) { try { outStream.close(); } catch (Exception ex) {} }
-                        if (errStream instanceof FileOutputStream) { try { errStream.close(); } catch (Exception ex) {} }
-                        continue;
-                    } else if (leftBuiltin && rightBuiltin) {
+                    if (!last) {
                         java.io.PipedOutputStream pos = new java.io.PipedOutputStream();
-                        java.io.PipedInputStream pis = new java.io.PipedInputStream(pos);
-                        Thread leftThread = new Thread(() -> {
-                            try {
-                                runBuiltin(leftParts[0], leftParts, null, pos, System.err);
-                            } catch (Exception e) {
-                            } finally {
-                                try { pos.close(); } catch (Exception ex) {}
-                            }
-                        });
-                        leftThread.start();
+                        nextIn = new java.io.PipedInputStream(pos);
+                        outStream = pos;
+                    } else if (stdoutRedirectFile != null) {
+                        outStream = new FileOutputStream(stdoutRedirectFile, stdoutAppend);
+                    }
+                    if (stderrRedirectFile != null && last) {
+                        errStream = new FileOutputStream(stderrRedirectFile, stderrAppend);
+                    }
 
-                        java.io.OutputStream outStream = System.out;
-                        java.io.OutputStream errStream = System.err;
-                        if (stdoutRedirectFile != null) {
-                            outStream = new FileOutputStream(stdoutRedirectFile, stdoutAppend);
-                        }
-                        if (stderrRedirectFile != null) {
-                            errStream = new FileOutputStream(stderrRedirectFile, stderrAppend);
-                        }
-
-                        runBuiltin(rightParts[0], rightParts, pis, outStream, errStream);
-
-                        try { leftThread.join(); } catch (InterruptedException e) {}
-                        if (outStream instanceof FileOutputStream) { try { outStream.close(); } catch (Exception ex) {} }
-                        if (errStream instanceof FileOutputStream) { try { errStream.close(); } catch (Exception ex) {} }
-                        continue;
-                    } else {
-                        ProcessBuilder leftBuilder = new ProcessBuilder(Arrays.asList(leftParts));
-                        leftBuilder.directory(new File(System.getProperty("user.dir")));
-                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                        Process left = leftBuilder.start();
-
-                        ProcessBuilder rightBuilder = new ProcessBuilder(Arrays.asList(rightParts));
-                        rightBuilder.directory(new File(System.getProperty("user.dir")));
-                        rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                        rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        Process right = rightBuilder.start();
-
-                        Thread pipeThread = new Thread(() -> {
-                            try (java.io.InputStream in = left.getInputStream(); java.io.OutputStream out = right.getOutputStream()) {
-                                byte[] buf = new byte[8192];
-                                int r;
-                                while ((r = in.read(buf)) != -1) {
-                                    out.write(buf, 0, r);
-                                    out.flush();
+                    if (builtin) {
+                        java.io.InputStream builtinIn = currentIn == null ? System.in : currentIn;
+                        java.io.OutputStream builtinOut = outStream;
+                        java.io.OutputStream builtinErr = errStream;
+                        if (!last) {
+                            Thread builtinThread = new Thread(() -> {
+                                try {
+                                    runBuiltin(stage[0], stage, builtinIn, builtinOut, builtinErr);
+                                } catch (Exception e) {
+                                } finally {
+                                    try {
+                                        builtinOut.close();
+                                    } catch (Exception ex) {
+                                    }
                                 }
-                            } catch (Exception e) {
-                            }
-                        });
-                        pipeThread.start();
-
-                        if (background) {
-                            int jobId = jobs.isEmpty() ? 1 : Collections.max(jobs.keySet()) + 1;
-                            jobs.put(jobId, new Job(jobId, right, trimmed));
-                            System.out.println("[" + jobId + "] " + right.pid());
-                            continue;
+                            });
+                            builtinThread.start();
+                            threads.add(builtinThread);
                         } else {
-                            left.waitFor();
-                            try { pipeThread.join(); } catch (InterruptedException e) {}
-                            right.waitFor();
-                            continue;
+                            runBuiltin(stage[0], stage, builtinIn, builtinOut, builtinErr);
+                            if (builtinOut instanceof FileOutputStream) {
+                                builtinOut.close();
+                            }
+                            if (builtinErr instanceof FileOutputStream) {
+                                builtinErr.close();
+                            }
+                        }
+                    } else {
+                        ProcessBuilder builder = new ProcessBuilder(Arrays.asList(stage));
+                        builder.directory(new File(System.getProperty("user.dir")));
+                        if (currentIn == null) {
+                            builder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+                        }
+                        if (last) {
+                            if (stdoutRedirectFile != null) {
+                                if (stdoutAppend) {
+                                    builder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirectFile));
+                                } else {
+                                    builder.redirectOutput(ProcessBuilder.Redirect.to(stdoutRedirectFile));
+                                }
+                            } else {
+                                builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            }
+                        } else {
+                            builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                        }
+                        if (stderrRedirectFile != null && last) {
+                            if (stderrAppend) {
+                                builder.redirectError(ProcessBuilder.Redirect.appendTo(new File(stderrRedirectFile.getPath())));
+                            } else {
+                                builder.redirectError(ProcessBuilder.Redirect.to(new File(stderrRedirectFile.getPath())));
+                            }
+                        } else {
+                            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        Process proc = builder.start();
+                        processes.add(proc);
+                        if (currentIn != null) {
+                            java.io.InputStream pumpIn = currentIn;
+                            Process pumpProc = proc;
+                            Thread pump = new Thread(() -> {
+                                try (java.io.InputStream in = pumpIn; java.io.OutputStream out = pumpProc.getOutputStream()) {
+                                    byte[] buf = new byte[8192];
+                                    int r;
+                                    while ((r = in.read(buf)) != -1) {
+                                        out.write(buf, 0, r);
+                                    }
+                                } catch (Exception e) {
+                                }
+                            });
+                            pump.start();
+                            threads.add(pump);
+                        }
+                        if (!last) {
+                            currentIn = proc.getInputStream();
+                        } else {
+                            if (errStream instanceof FileOutputStream) {
+                                errStream.close();
+                            }
                         }
                     }
-                } catch (Exception e) {
-                    printStdErr("pipeline error", stderrRedirectFile, stderrAppend);
+
+                    currentIn = nextIn != null ? nextIn : currentIn;
+                }
+
+                if (pipelineError) {
+                    continue;
+                }
+
+                if (background) {
+                    if (!processes.isEmpty()) {
+                        Process lastProc = processes.get(processes.size() - 1);
+                        int jobId = jobs.isEmpty() ? 1 : Collections.max(jobs.keySet()) + 1;
+                        jobs.put(jobId, new Job(jobId, lastProc, trimmed));
+                        System.out.println("[" + jobId + "] " + lastProc.pid());
+                        continue;
+                    }
+                } else {
+                    for (Thread thread : threads) {
+                        try {
+                            thread.join();
+                        } catch (InterruptedException e) {
+                        }
+                    }
+                    for (Process proc : processes) {
+                        proc.waitFor();
+                    }
                     continue;
                 }
             }

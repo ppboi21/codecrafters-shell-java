@@ -1,0 +1,2 @@
+cmd /c echo foo | cmd /c find "foo" | cmd /c find "foo"
+exit
