@@ -143,20 +143,35 @@ public class Main {
                         secondMax = id;
                     }
                 }
+                List<Integer> toRemove = new ArrayList<>();
                 for (int id = 1; id < nextJobId; id++) {
                     if (!jobs.containsKey(id)) {
                         continue;
                     }
                     Job j = jobs.get(id);
+                    boolean running = j.proc.isAlive();
                     String marker = " ";
                     if (id == maxId) {
                         marker = "+";
                     } else if (id == secondMax) {
                         marker = "-";
                     }
-                    String status = "Running";
+                    String status = running ? "Running" : "Done";
                     String cmd = j.command;
+                    if (running) {
+                        if (!cmd.trim().endsWith("&")) {
+                            cmd = cmd + " &";
+                        }
+                    } else {
+                        cmd = cmd.replaceFirst("\\s*&\\s*$", "");
+                    }
                     System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
+                    if (!running) {
+                        toRemove.add(id);
+                    }
+                }
+                for (Integer id : toRemove) {
+                    jobs.remove(id);
                 }
                 continue;
             }
