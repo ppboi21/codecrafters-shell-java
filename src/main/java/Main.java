@@ -1,4 +1,5 @@
 
+import java.io.File;
 import java.util.Scanner;
 
 public class Main {
@@ -45,10 +46,15 @@ public class Main {
             if (name.equals("type")) {
                 if (parts.length > 1) {
                     String target = parts[1];
-                    if (target.equals("echo") || target.equals("exit") || target.equals("type")) {
+                    if (isBuiltin(target)) {
                         System.out.println(target + " is a shell builtin");
                     } else {
-                        System.out.println(target + ": not found");
+                        String pathResult = findExecutableInPath(target);
+                        if (pathResult != null) {
+                            System.out.println(target + " is " + pathResult);
+                        } else {
+                            System.out.println(target + ": not found");
+                        }
                     }
                 } else {
                     System.out.println(name + ": not found");
@@ -58,5 +64,29 @@ public class Main {
 
             System.out.println(name + ": not found");
         }
+    }
+
+    private static boolean isBuiltin(String command) {
+        return command.equals("echo") || command.equals("exit") || command.equals("type");
+    }
+
+    private static String findExecutableInPath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isEmpty()) {
+            return null;
+        }
+
+        String[] paths = pathEnv.split(File.pathSeparator);
+        for (String dir : paths) {
+            if (dir == null || dir.isEmpty()) {
+                continue;
+            }
+            File candidate = new File(dir, command);
+            if (candidate.isFile() && candidate.canExecute()) {
+                return candidate.getPath();
+            }
+        }
+
+        return null;
     }
 }
