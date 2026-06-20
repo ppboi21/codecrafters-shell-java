@@ -136,14 +136,42 @@ public class Main {
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
 
-            // Backslash escaping outside quotes: consume next char literally
-            if (c == '\\' && !inSingle && !inDouble) {
-                if (i + 1 < line.length()) {
-                    cur.append(line.charAt(i + 1));
-                    i++; // skip next char since we've consumed it
-                    continue;
-                } else {
-                    // trailing backslash - ignore it
+            if (c == '\\') {
+                // outside quotes: escape next char literally
+                if (!inSingle && !inDouble) {
+                    if (i + 1 < line.length()) {
+                        cur.append(line.charAt(i + 1));
+                        i++; // skip next char since we've consumed it
+                        continue;
+                    } else {
+                        // trailing backslash - ignore it
+                        continue;
+                    }
+                }
+
+                // inside double quotes: only escape " and \\; otherwise backslash is literal
+                if (inDouble) {
+                    if (i + 1 < line.length()) {
+                        char next = line.charAt(i + 1);
+                        if (next == '"' || next == '\\') {
+                            cur.append(next);
+                            i++; // consume escaped char
+                            continue;
+                        } else {
+                            // backslash is preserved literally
+                            cur.append('\\');
+                            continue;
+                        }
+                    } else {
+                        // trailing backslash inside double quotes -> keep it
+                        cur.append('\\');
+                        continue;
+                    }
+                }
+
+                // inside single quotes: backslash is literal
+                if (inSingle) {
+                    cur.append('\\');
                     continue;
                 }
             }
