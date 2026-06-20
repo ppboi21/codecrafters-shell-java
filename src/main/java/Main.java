@@ -112,6 +112,10 @@ public class Main {
                 continue;
             }
 
+            if (name.equals("jobs")) {
+                continue;
+            }
+
             if (name.equals("pwd")) {
                 printStdOut(System.getProperty("user.dir"), stdoutRedirectFile, stdoutAppend);
                 continue;
@@ -188,7 +192,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String command) {
-        return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd");
+        return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd") || command.equals("jobs");
     }
 
     private static void printStdOut(String message, File stdoutRedirectFile, boolean append) throws Exception {
