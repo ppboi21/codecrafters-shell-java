@@ -3,10 +3,15 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 public class Main {
+    private static int nextJobId = 1;
+    private static Map<Integer, Process> jobs = new HashMap<>();
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -71,6 +76,11 @@ public class Main {
                 }
             }
             parts = cleaned.toArray(new String[0]);
+            boolean background = false;
+            if (parts.length > 0 && parts[parts.length - 1].equals("&")) {
+                background = true;
+                parts = Arrays.copyOf(parts, parts.length - 1);
+            }
             if (stdoutRedirectFile != null) {
                 new FileOutputStream(stdoutRedirectFile, stdoutAppend).close();
             }
@@ -183,8 +193,16 @@ public class Main {
 
             String executablePath = findExecutableInPath(name);
             if (executablePath != null) {
-                runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile, stderrAppend);
-                continue;
+                Process proc = runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile, stderrAppend);
+                if (background) {
+                    int jobId = nextJobId++;
+                    jobs.put(jobId, proc);
+                    System.out.println("[" + jobId + "] " + proc.pid());
+                    continue;
+                } else {
+                    proc.waitFor();
+                    continue;
+                }
             }
 
             printStdErr(name + ": not found", stderrRedirectFile, stderrAppend);
@@ -335,7 +353,7 @@ public class Main {
         return null;
     }
 
-    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, boolean stdoutAppend, File stderrRedirectFile, boolean stderrAppend) throws Exception {
+    private static Process runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, boolean stdoutAppend, File stderrRedirectFile, boolean stderrAppend) throws Exception {
         List<String> command = new ArrayList<>();
         command.add(parts[0]);
         for (int i = 1; i < parts.length; i++) {
@@ -364,6 +382,6 @@ public class Main {
         }
 
         Process process = builder.start();
-        process.waitFor();
+        return process;
     }
 }
