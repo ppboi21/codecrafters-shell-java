@@ -26,6 +26,7 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            reapAndPrint(false);
             System.out.print("$ ");
             System.out.flush();
 
@@ -133,46 +134,7 @@ public class Main {
             }
 
             if (name.equals("jobs")) {
-                int maxId = -1;
-                int secondMax = -1;
-                for (Integer id : jobs.keySet()) {
-                    if (id > maxId) {
-                        secondMax = maxId;
-                        maxId = id;
-                    } else if (id > secondMax) {
-                        secondMax = id;
-                    }
-                }
-                List<Integer> toRemove = new ArrayList<>();
-                for (int id = 1; id < nextJobId; id++) {
-                    if (!jobs.containsKey(id)) {
-                        continue;
-                    }
-                    Job j = jobs.get(id);
-                    boolean running = j.proc.isAlive();
-                    String marker = " ";
-                    if (id == maxId) {
-                        marker = "+";
-                    } else if (id == secondMax) {
-                        marker = "-";
-                    }
-                    String status = running ? "Running" : "Done";
-                    String cmd = j.command;
-                    if (running) {
-                        if (!cmd.trim().endsWith("&")) {
-                            cmd = cmd + " &";
-                        }
-                    } else {
-                        cmd = cmd.replaceFirst("\\s*&\\s*$", "");
-                    }
-                    System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
-                    if (!running) {
-                        toRemove.add(id);
-                    }
-                }
-                for (Integer id : toRemove) {
-                    jobs.remove(id);
-                }
+                reapAndPrint(true);
                 continue;
             }
 
@@ -433,5 +395,51 @@ public class Main {
 
         Process process = builder.start();
         return process;
+    }
+
+    private static void reapAndPrint(boolean showAll) {
+        int maxId = -1;
+        int secondMax = -1;
+        for (Integer id : jobs.keySet()) {
+            if (id > maxId) {
+                secondMax = maxId;
+                maxId = id;
+            } else if (id > secondMax) {
+                secondMax = id;
+            }
+        }
+        List<Integer> toRemove = new ArrayList<>();
+        for (int id = 1; id < nextJobId; id++) {
+            if (!jobs.containsKey(id)) {
+                continue;
+            }
+            Job j = jobs.get(id);
+            boolean running = j.proc.isAlive();
+            if (!showAll && running) {
+                continue;
+            }
+            String marker = " ";
+            if (id == maxId) {
+                marker = "+";
+            } else if (id == secondMax) {
+                marker = "-";
+            }
+            String status = running ? "Running" : "Done";
+            String cmd = j.command;
+            if (running) {
+                if (!cmd.trim().endsWith("&")) {
+                    cmd = cmd + " &";
+                }
+            } else {
+                cmd = cmd.replaceFirst("\\s*&\\s*$", "");
+            }
+            System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
+            if (!running) {
+                toRemove.add(id);
+            }
+        }
+        for (Integer id : toRemove) {
+            jobs.remove(id);
+        }
     }
 }
