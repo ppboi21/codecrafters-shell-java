@@ -132,11 +132,29 @@ public class Main {
         List<String> args = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         boolean inSingle = false;
+        boolean inDouble = false;
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (c == '\'') {
-                inSingle = !inSingle;
-            } else if (Character.isWhitespace(c) && !inSingle) {
+                if (!inDouble) {
+                    inSingle = !inSingle;
+                    continue;
+                } else {
+                    cur.append(c);
+                    continue;
+                }
+            }
+            if (c == '"') {
+                if (!inSingle) {
+                    inDouble = !inDouble;
+                    continue;
+                } else {
+                    cur.append(c);
+                    continue;
+                }
+            }
+
+            if (Character.isWhitespace(c) && !inSingle && !inDouble) {
                 if (cur.length() > 0) {
                     args.add(cur.toString());
                     cur.setLength(0);
