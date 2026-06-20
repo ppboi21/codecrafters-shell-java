@@ -53,12 +53,30 @@ public class Main {
             if (name.equals("cd")) {
                 if (parts.length > 1) {
                     String target = parts[1];
-                    File targetFile = new File(target);
-                    File resolved;
-                    if (targetFile.isAbsolute()) {
-                        resolved = targetFile;
+                    String home = System.getenv("HOME");
+                    File resolved = null;
+                    if (target.equals("~")) {
+                        if (home != null && !home.isEmpty()) {
+                            resolved = new File(home);
+                        } else {
+                            System.out.println("cd: " + target + ": No such file or directory");
+                            continue;
+                        }
+                    } else if (target.startsWith("~/") || target.startsWith("~" + File.separator)) {
+                        if (home != null && !home.isEmpty()) {
+                            String sub = target.substring(2);
+                            resolved = new File(home, sub);
+                        } else {
+                            System.out.println("cd: " + target + ": No such file or directory");
+                            continue;
+                        }
                     } else {
-                        resolved = new File(System.getProperty("user.dir"), target);
+                        File targetFile = new File(target);
+                        if (targetFile.isAbsolute()) {
+                            resolved = targetFile;
+                        } else {
+                            resolved = new File(System.getProperty("user.dir"), target);
+                        }
                     }
 
                     File canonical = resolved.getCanonicalFile();
