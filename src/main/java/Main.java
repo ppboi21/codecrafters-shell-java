@@ -42,7 +42,12 @@ public class Main {
                 continue;
             }
 
-            System.out.println(command + ": command not found");
+            if (name.equals("type")) {
+                System.out.println(name + " is a shell builtin");
+                continue;
+            }
+
+            System.out.println(name + ": not found");
         }
     }
 }
