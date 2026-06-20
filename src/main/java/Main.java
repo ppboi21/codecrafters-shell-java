@@ -28,24 +28,42 @@ public class Main {
             if (parts.length == 0) {
                 continue;
             }
-            // detect output redirection ( > or 1> )
-            File redirectFile = null;
+
+            File stdoutRedirectFile = null;
+            File stderrRedirectFile = null;
+            boolean[] skip = new boolean[parts.length];
             for (int i = 0; i < parts.length; i++) {
-                if (parts[i].equals(">") || parts[i].equals("1>")) {
-                    if (i + 1 < parts.length) {
-                        redirectFile = new File(parts[i + 1]);
-                        // remove redirection tokens from parts
-                        List<String> tmp = new ArrayList<>();
-                        for (int j = 0; j < parts.length; j++) {
-                            if (j == i || j == i + 1) continue;
-                            tmp.add(parts[j]);
-                        }
-                        parts = tmp.toArray(new String[0]);
-                    }
-                    break;
+                if (skip[i]) {
+                    continue;
+                }
+                if ((parts[i].equals(">") || parts[i].equals("1>")) && i + 1 < parts.length) {
+                    stdoutRedirectFile = new File(parts[i + 1]);
+                    skip[i] = true;
+                    skip[i + 1] = true;
+                    i++;
+                } else if (parts[i].equals("2>") && i + 1 < parts.length) {
+                    stderrRedirectFile = new File(parts[i + 1]);
+                    skip[i] = true;
+                    skip[i + 1] = true;
+                    i++;
                 }
             }
-
+            List<String> cleaned = new ArrayList<>();
+            for (int i = 0; i < parts.length; i++) {
+                if (!skip[i]) {
+                    cleaned.add(parts[i]);
+                }
+            }
+            parts = cleaned.toArray(new String[0]);
+            if (stdoutRedirectFile != null) {
+                new FileOutputStream(stdoutRedirectFile).close();
+            }
+            if (stderrRedirectFile != null) {
+                new FileOutputStream(stderrRedirectFile).close();
+            }
+            if (parts.length == 0) {
+                continue;
+            }
             String name = parts[0];
 
             if (name.equals("exit")) {
@@ -54,8 +72,8 @@ public class Main {
 
             if (name.equals("echo")) {
                 PrintStream out = System.out;
-                if (redirectFile != null) {
-                    out = new PrintStream(new FileOutputStream(redirectFile));
+                if (stdoutRedirectFile != null) {
+                    out = new PrintStream(new FileOutputStream(stdoutRedirectFile));
                 }
                 try {
                     if (parts.length > 1) {
@@ -71,7 +89,7 @@ public class Main {
                         out.println();
                     }
                 } finally {
-                    if (redirectFile != null) {
+                    if (stdoutRedirectFile != null) {
                         out.close();
                     }
                 }
@@ -79,7 +97,7 @@ public class Main {
             }
 
             if (name.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                printStdOut(System.getProperty("user.dir"), stdoutRedirectFile);
                 continue;
             }
 
@@ -92,7 +110,7 @@ public class Main {
                         if (home != null && !home.isEmpty()) {
                             resolved = new File(home);
                         } else {
-                            System.out.println("cd: " + target + ": No such file or directory");
+                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
                             continue;
                         }
                     } else if (target.startsWith("~/") || target.startsWith("~" + File.separator)) {
@@ -100,7 +118,7 @@ public class Main {
                             String sub = target.substring(2);
                             resolved = new File(home, sub);
                         } else {
-                            System.out.println("cd: " + target + ": No such file or directory");
+                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
                             continue;
                         }
                     } else {
@@ -117,10 +135,10 @@ public class Main {
                         // update the JVM's idea of the working directory
                         System.setProperty("user.dir", canonical.getPath());
                     } else {
-                        System.err.println("cd: " + target + ": No such file or directory");
+                        printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
                     }
                 } else {
-                    System.err.println("cd: missing operand");
+                    printStdErr("cd: missing operand", stderrRedirectFile);
                 }
                 continue;
             }
@@ -129,41 +147,61 @@ public class Main {
                 if (parts.length > 1) {
                     String target = parts[1];
                     if (isBuiltin(target)) {
-                        System.out.println(target + " is a shell builtin");
+                        printStdOut(target + " is a shell builtin", stdoutRedirectFile);
                     } else {
                         String pathResult = findExecutableInPath(target);
                         if (pathResult != null) {
-                            PrintStream out = System.out;
-                            if (redirectFile != null) {
-                                out = new PrintStream(new FileOutputStream(redirectFile));
-                            }
-                            try {
-                                out.println(target + " is " + pathResult);
-                            } finally {
-                                if (redirectFile != null) out.close();
-                            }
+                            printStdOut(target + " is " + pathResult, stdoutRedirectFile);
                         } else {
-                            System.err.println(target + ": not found");
+                            printStdErr(target + ": not found", stderrRedirectFile);
                         }
                     }
                 } else {
-                    System.out.println(name + ": not found");
+                    printStdOut(name + ": not found", stdoutRedirectFile);
                 }
                 continue;
             }
 
             String executablePath = findExecutableInPath(name);
             if (executablePath != null) {
-                runExternalCommand(executablePath, parts, redirectFile);
+                runExternalCommand(executablePath, parts, stdoutRedirectFile, stderrRedirectFile);
                 continue;
             }
 
-            System.err.println(name + ": not found");
+            printStdErr(name + ": not found", stderrRedirectFile);
         }
     }
 
     private static boolean isBuiltin(String command) {
         return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd");
+    }
+
+    private static void printStdOut(String message, File stdoutRedirectFile) throws Exception {
+        PrintStream out = System.out;
+        if (stdoutRedirectFile != null) {
+            out = new PrintStream(new FileOutputStream(stdoutRedirectFile));
+        }
+        try {
+            out.println(message);
+        } finally {
+            if (stdoutRedirectFile != null) {
+                out.close();
+            }
+        }
+    }
+
+    private static void printStdErr(String message, File stderrRedirectFile) throws Exception {
+        PrintStream err = System.err;
+        if (stderrRedirectFile != null) {
+            err = new PrintStream(new FileOutputStream(stderrRedirectFile));
+        }
+        try {
+            err.println(message);
+        } finally {
+            if (stderrRedirectFile != null) {
+                err.close();
+            }
+        }
     }
 
     private static String[] parseArguments(String line) {
@@ -284,7 +322,7 @@ public class Main {
         return null;
     }
 
-    private static void runExternalCommand(String executablePath, String[] parts, File redirectFile) throws Exception {
+    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, File stderrRedirectFile) throws Exception {
         List<String> command = new ArrayList<>();
         // Use the original program name as argv[0] so the child process sees the expected program name
         command.add(parts[0]);
@@ -295,13 +333,17 @@ public class Main {
         ProcessBuilder builder = new ProcessBuilder(command);
         // Ensure external processes run in the shell's current working directory
         builder.directory(new File(System.getProperty("user.dir")));
-        // Redirect stdout to file if requested; always inherit stderr
-        if (redirectFile != null) {
-            builder.redirectOutput(ProcessBuilder.Redirect.to(redirectFile));
-            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        if (stdoutRedirectFile != null) {
+            builder.redirectOutput(ProcessBuilder.Redirect.to(stdoutRedirectFile));
         } else {
-            builder.inheritIO();
+            builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
+        if (stderrRedirectFile != null) {
+            builder.redirectError(ProcessBuilder.Redirect.to(stderrRedirectFile));
+        } else {
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
         Process process = builder.start();
         process.waitFor();
     }
