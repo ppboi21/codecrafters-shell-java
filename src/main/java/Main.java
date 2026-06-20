@@ -11,7 +11,17 @@ import java.util.Scanner;
 
 public class Main {
     private static int nextJobId = 1;
-    private static Map<Integer, Process> jobs = new HashMap<>();
+    private static class Job {
+        int id;
+        Process proc;
+        String command;
+        Job(int id, Process proc, String command) {
+            this.id = id;
+            this.proc = proc;
+            this.command = command;
+        }
+    }
+    private static Map<Integer, Job> jobs = new HashMap<>();
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -123,6 +133,15 @@ public class Main {
             }
 
             if (name.equals("jobs")) {
+                for (Integer id : jobs.keySet()) {
+                    Job j = jobs.get(id);
+                    if (j.proc.isAlive()) {
+                        String marker = "+";
+                        String status = "Running";
+                        String cmd = j.command;
+                        System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
+                    }
+                }
                 continue;
             }
 
@@ -196,7 +215,7 @@ public class Main {
                 Process proc = runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile, stderrAppend);
                 if (background) {
                     int jobId = nextJobId++;
-                    jobs.put(jobId, proc);
+                    jobs.put(jobId, new Job(jobId, proc, trimmed));
                     System.out.println("[" + jobId + "] " + proc.pid());
                     continue;
                 } else {
