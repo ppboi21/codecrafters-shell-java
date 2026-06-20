@@ -32,6 +32,7 @@ public class Main {
             File stdoutRedirectFile = null;
             boolean stdoutAppend = false;
             File stderrRedirectFile = null;
+            boolean stderrAppend = false;
             boolean[] skip = new boolean[parts.length];
             for (int i = 0; i < parts.length; i++) {
                 if (skip[i]) {
@@ -49,8 +50,15 @@ public class Main {
                     skip[i] = true;
                     skip[i + 1] = true;
                     i++;
+                } else if ((parts[i].equals("2>>")) && i + 1 < parts.length) {
+                    stderrRedirectFile = new File(parts[i + 1]);
+                    stderrAppend = true;
+                    skip[i] = true;
+                    skip[i + 1] = true;
+                    i++;
                 } else if (parts[i].equals("2>") && i + 1 < parts.length) {
                     stderrRedirectFile = new File(parts[i + 1]);
+                    stderrAppend = false;
                     skip[i] = true;
                     skip[i + 1] = true;
                     i++;
@@ -67,7 +75,7 @@ public class Main {
                 new FileOutputStream(stdoutRedirectFile, stdoutAppend).close();
             }
             if (stderrRedirectFile != null) {
-                new FileOutputStream(stderrRedirectFile).close();
+                new FileOutputStream(stderrRedirectFile, stderrAppend).close();
             }
             if (parts.length == 0) {
                 continue;
@@ -118,7 +126,7 @@ public class Main {
                         if (home != null && !home.isEmpty()) {
                             resolved = new File(home);
                         } else {
-                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
+                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile, stderrAppend);
                             continue;
                         }
                     } else if (target.startsWith("~/") || target.startsWith("~" + File.separator)) {
@@ -126,7 +134,7 @@ public class Main {
                             String sub = target.substring(2);
                             resolved = new File(home, sub);
                         } else {
-                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
+                            printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile, stderrAppend);
                             continue;
                         }
                     } else {
@@ -140,13 +148,12 @@ public class Main {
 
                     File canonical = resolved.getCanonicalFile();
                     if (canonical.isDirectory()) {
-                        // update the JVM's idea of the working directory
                         System.setProperty("user.dir", canonical.getPath());
                     } else {
-                        printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile);
+                        printStdErr("cd: " + target + ": No such file or directory", stderrRedirectFile, stderrAppend);
                     }
                 } else {
-                    printStdErr("cd: missing operand", stderrRedirectFile);
+                    printStdErr("cd: missing operand", stderrRedirectFile, stderrAppend);
                 }
                 continue;
             }
@@ -161,7 +168,7 @@ public class Main {
                         if (pathResult != null) {
                             printStdOut(target + " is " + pathResult, stdoutRedirectFile, stdoutAppend);
                         } else {
-                            printStdErr(target + ": not found", stderrRedirectFile);
+                            printStdErr(target + ": not found", stderrRedirectFile, stderrAppend);
                         }
                     }
                 } else {
@@ -172,11 +179,11 @@ public class Main {
 
             String executablePath = findExecutableInPath(name);
             if (executablePath != null) {
-                runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile);
+                runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile, stderrAppend);
                 continue;
             }
 
-            printStdErr(name + ": not found", stderrRedirectFile);
+            printStdErr(name + ": not found", stderrRedirectFile, stderrAppend);
         }
     }
 
@@ -198,10 +205,10 @@ public class Main {
         }
     }
 
-    private static void printStdErr(String message, File stderrRedirectFile) throws Exception {
+    private static void printStdErr(String message, File stderrRedirectFile, boolean append) throws Exception {
         PrintStream err = System.err;
         if (stderrRedirectFile != null) {
-            err = new PrintStream(new FileOutputStream(stderrRedirectFile));
+            err = new PrintStream(new FileOutputStream(stderrRedirectFile, append));
         }
         try {
             err.println(message);
@@ -221,39 +228,33 @@ public class Main {
             char c = line.charAt(i);
 
             if (c == '\\') {
-                // outside quotes: escape next char literally
                 if (!inSingle && !inDouble) {
                     if (i + 1 < line.length()) {
                         cur.append(line.charAt(i + 1));
-                        i++; // skip next char since we've consumed it
+                        i++;
                         continue;
                     } else {
-                        // trailing backslash - ignore it
                         continue;
                     }
                 }
 
-                // inside double quotes: only escape " and \\; otherwise backslash is literal
                 if (inDouble) {
                     if (i + 1 < line.length()) {
                         char next = line.charAt(i + 1);
                         if (next == '"' || next == '\\') {
                             cur.append(next);
-                            i++; // consume escaped char
+                            i++;
                             continue;
                         } else {
-                            // backslash is preserved literally
                             cur.append('\\');
                             continue;
                         }
                     } else {
-                        // trailing backslash inside double quotes -> keep it
                         cur.append('\\');
                         continue;
                     }
                 }
 
-                // inside single quotes: backslash is literal
                 if (inSingle) {
                     cur.append('\\');
                     continue;
@@ -330,16 +331,14 @@ public class Main {
         return null;
     }
 
-    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, boolean stdoutAppend, File stderrRedirectFile) throws Exception {
+    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, boolean stdoutAppend, File stderrRedirectFile, boolean stderrAppend) throws Exception {
         List<String> command = new ArrayList<>();
-        // Use the original program name as argv[0] so the child process sees the expected program name
         command.add(parts[0]);
         for (int i = 1; i < parts.length; i++) {
             command.add(parts[i]);
         }
 
         ProcessBuilder builder = new ProcessBuilder(command);
-        // Ensure external processes run in the shell's current working directory
         builder.directory(new File(System.getProperty("user.dir")));
         if (stdoutRedirectFile != null) {
             if (stdoutAppend) {
@@ -351,7 +350,11 @@ public class Main {
             builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
         if (stderrRedirectFile != null) {
-            builder.redirectError(ProcessBuilder.Redirect.to(stderrRedirectFile));
+            if (stderrAppend) {
+                builder.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirectFile));
+            } else {
+                builder.redirectError(ProcessBuilder.Redirect.to(stderrRedirectFile));
+            }
         } else {
             builder.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
