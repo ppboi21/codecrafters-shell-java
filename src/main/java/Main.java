@@ -492,6 +492,10 @@ public class Main {
     }
 
     private static void reapAndPrint(boolean showAll) {
+        reapAndPrint(System.out, showAll);
+    }
+
+    private static void reapAndPrint(PrintStream outStream, boolean showAll) {
         int maxId = -1;
         int secondMax = -1;
         for (Integer id : jobs.keySet()) {
@@ -526,13 +530,101 @@ public class Main {
             } else {
                 cmd = cmd.replaceFirst("\\s*&\\s*$", "");
             }
-            System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
+            outStream.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
             if (!running) {
                 toRemove.add(id);
             }
         }
         for (Integer id : toRemove) {
             jobs.remove(id);
+        }
+    }
+
+    private static void runBuiltin(String name, String[] parts, java.io.InputStream in, java.io.OutputStream out, java.io.OutputStream err) throws Exception {
+        PrintStream outPs = (out instanceof PrintStream) ? (PrintStream) out : new PrintStream(out, true);
+        PrintStream errPs = (err instanceof PrintStream) ? (PrintStream) err : new PrintStream(err, true);
+        if (name.equals("echo")) {
+            if (parts.length > 1) {
+                StringBuilder output = new StringBuilder();
+                for (int i = 1; i < parts.length; i++) {
+                    if (i > 1) {
+                        output.append(' ');
+                    }
+                    output.append(parts[i]);
+                }
+                outPs.println(output);
+            } else {
+                outPs.println();
+            }
+            outPs.flush();
+            return;
+        }
+        if (name.equals("type")) {
+            if (parts.length > 1) {
+                String target = parts[1];
+                if (isBuiltin(target)) {
+                    outPs.println(target + " is a shell builtin");
+                } else {
+                    String pathResult = findExecutableInPath(target);
+                    if (pathResult != null) {
+                        outPs.println(target + " is " + pathResult);
+                    } else {
+                        errPs.println(target + ": not found");
+                    }
+                }
+            } else {
+                outPs.println(name + ": not found");
+            }
+            outPs.flush();
+            return;
+        }
+        if (name.equals("pwd")) {
+            outPs.println(System.getProperty("user.dir"));
+            outPs.flush();
+            return;
+        }
+        if (name.equals("cd")) {
+            if (parts.length > 1) {
+                String target = parts[1];
+                String home = System.getenv("HOME");
+                File resolved = null;
+                if (target.equals("~")) {
+                    if (home != null && !home.isEmpty()) {
+                        resolved = new File(home);
+                    } else {
+                        errPs.println("cd: " + target + ": No such file or directory");
+                        return;
+                    }
+                } else if (target.startsWith("~/") || target.startsWith("~" + File.separator)) {
+                    if (home != null && !home.isEmpty()) {
+                        String sub = target.substring(2);
+                        resolved = new File(home, sub);
+                    } else {
+                        errPs.println("cd: " + target + ": No such file or directory");
+                        return;
+                    }
+                } else {
+                    File targetFile = new File(target);
+                    if (targetFile.isAbsolute()) {
+                        resolved = targetFile;
+                    } else {
+                        resolved = new File(System.getProperty("user.dir"), target);
+                    }
+                }
+                File canonical = resolved.getCanonicalFile();
+                if (canonical.isDirectory()) {
+                    System.setProperty("user.dir", canonical.getPath());
+                } else {
+                    errPs.println("cd: " + target + ": No such file or directory");
+                }
+            } else {
+                errPs.println("cd: missing operand");
+            }
+            return;
+        }
+        if (name.equals("jobs")) {
+            reapAndPrint(outPs, true);
+            return;
         }
     }
 }
