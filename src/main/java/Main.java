@@ -116,7 +116,8 @@ public class Main {
 
     private static void runExternalCommand(String executablePath, String[] parts) throws Exception {
         List<String> command = new ArrayList<>();
-        command.add(executablePath);
+        // Use the original program name as argv[0] so the child process sees the expected program name
+        command.add(parts[0]);
         for (int i = 1; i < parts.length; i++) {
             command.add(parts[i]);
         }
