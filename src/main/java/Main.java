@@ -133,14 +133,30 @@ public class Main {
             }
 
             if (name.equals("jobs")) {
+                int maxId = -1;
+                int secondMax = -1;
                 for (Integer id : jobs.keySet()) {
-                    Job j = jobs.get(id);
-                    if (j.proc.isAlive()) {
-                        String marker = "+";
-                        String status = "Running";
-                        String cmd = j.command;
-                        System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
+                    if (id > maxId) {
+                        secondMax = maxId;
+                        maxId = id;
+                    } else if (id > secondMax) {
+                        secondMax = id;
                     }
+                }
+                for (int id = 1; id < nextJobId; id++) {
+                    if (!jobs.containsKey(id)) {
+                        continue;
+                    }
+                    Job j = jobs.get(id);
+                    String marker = " ";
+                    if (id == maxId) {
+                        marker = "+";
+                    } else if (id == secondMax) {
+                        marker = "-";
+                    }
+                    String status = "Running";
+                    String cmd = j.command;
+                    System.out.printf("[%d]%s  %-24s %s%n", j.id, marker, status, cmd);
                 }
                 continue;
             }
