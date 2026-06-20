@@ -137,6 +137,54 @@ public class Main {
                     continue;
                 }
 
+                // If the entire pipeline contains only external commands (no builtins),
+                // run it via /bin/sh -c as a reliable fallback for multi-stage pipelines.
+                boolean anyBuiltin = false;
+                for (String[] s : stages) {
+                    if (isBuiltin(s[0])) {
+                        anyBuiltin = true;
+                        break;
+                    }
+                }
+                boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
+                if (!anyBuiltin && !isWindows) {
+                    // Use system shell to run the full pipeline command. This keeps
+                    // behavior identical to the environment for multi-stage external
+                    // pipelines and avoids complex stream wiring bugs.
+                    String shell = "/bin/sh";
+                    ProcessBuilder pb = new ProcessBuilder(Arrays.asList(shell, "-c", trimmed));
+                    pb.directory(new File(System.getProperty("user.dir")));
+                    if (stdoutRedirectFile != null) {
+                        if (stdoutAppend) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirectFile));
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.to(stdoutRedirectFile));
+                        }
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    if (stderrRedirectFile != null) {
+                        if (stderrAppend) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirectFile));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.to(stderrRedirectFile));
+                        }
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    Process proc = pb.start();
+                    if (background) {
+                        int jobId = jobs.isEmpty() ? 1 : Collections.max(jobs.keySet()) + 1;
+                        jobs.put(jobId, new Job(jobId, proc, trimmed));
+                        System.out.println("[" + jobId + "] " + proc.pid());
+                        continue;
+                    } else {
+                        proc.waitFor();
+                        continue;
+                    }
+                }
+
                 java.io.InputStream currentIn = null;
                 List<Process> processes = new ArrayList<>();
                 List<Thread> threads = new ArrayList<>();
