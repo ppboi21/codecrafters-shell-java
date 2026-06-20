@@ -22,7 +22,10 @@ public class Main {
                 continue;
             }
 
-            String[] parts = trimmed.split("\\s+");
+            String[] parts = parseArguments(trimmed);
+            if (parts.length == 0) {
+                continue;
+            }
             String name = parts[0];
 
             if (name.equals("exit")) {
@@ -123,6 +126,29 @@ public class Main {
 
     private static boolean isBuiltin(String command) {
         return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd");
+    }
+
+    private static String[] parseArguments(String line) {
+        List<String> args = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean inSingle = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\'') {
+                inSingle = !inSingle;
+            } else if (Character.isWhitespace(c) && !inSingle) {
+                if (cur.length() > 0) {
+                    args.add(cur.toString());
+                    cur.setLength(0);
+                }
+            } else {
+                cur.append(c);
+            }
+        }
+        if (cur.length() > 0) {
+            args.add(cur.toString());
+        }
+        return args.toArray(new String[0]);
     }
 
     private static String findExecutableInPath(String command) {
