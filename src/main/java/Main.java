@@ -135,6 +135,19 @@ public class Main {
         boolean inDouble = false;
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
+
+            // Backslash escaping outside quotes: consume next char literally
+            if (c == '\\' && !inSingle && !inDouble) {
+                if (i + 1 < line.length()) {
+                    cur.append(line.charAt(i + 1));
+                    i++; // skip next char since we've consumed it
+                    continue;
+                } else {
+                    // trailing backslash - ignore it
+                    continue;
+                }
+            }
+
             if (c == '\'') {
                 if (!inDouble) {
                     inSingle = !inSingle;
