@@ -14,9 +14,34 @@ public class Main {
             }
 
             String command = scanner.nextLine();
-            if (command.equals("exit")) {
+            String trimmed = command.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+
+            String[] parts = trimmed.split("\\s+");
+            String name = parts[0];
+
+            if (name.equals("exit")) {
                 break;
             }
+
+            if (name.equals("echo")) {
+                if (parts.length > 1) {
+                    StringBuilder output = new StringBuilder();
+                    for (int i = 1; i < parts.length; i++) {
+                        if (i > 1) {
+                            output.append(' ');
+                        }
+                        output.append(parts[i]);
+                    }
+                    System.out.println(output);
+                } else {
+                    System.out.println();
+                }
+                continue;
+            }
+
             System.out.println(command + ": command not found");
         }
     }
