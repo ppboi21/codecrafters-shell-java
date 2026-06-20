@@ -30,6 +30,7 @@ public class Main {
             }
 
             File stdoutRedirectFile = null;
+            boolean stdoutAppend = false;
             File stderrRedirectFile = null;
             boolean[] skip = new boolean[parts.length];
             for (int i = 0; i < parts.length; i++) {
@@ -38,6 +39,13 @@ public class Main {
                 }
                 if ((parts[i].equals(">") || parts[i].equals("1>")) && i + 1 < parts.length) {
                     stdoutRedirectFile = new File(parts[i + 1]);
+                    stdoutAppend = false;
+                    skip[i] = true;
+                    skip[i + 1] = true;
+                    i++;
+                } else if ((parts[i].equals(">>") || parts[i].equals("1>>")) && i + 1 < parts.length) {
+                    stdoutRedirectFile = new File(parts[i + 1]);
+                    stdoutAppend = true;
                     skip[i] = true;
                     skip[i + 1] = true;
                     i++;
@@ -56,7 +64,7 @@ public class Main {
             }
             parts = cleaned.toArray(new String[0]);
             if (stdoutRedirectFile != null) {
-                new FileOutputStream(stdoutRedirectFile).close();
+                new FileOutputStream(stdoutRedirectFile, stdoutAppend).close();
             }
             if (stderrRedirectFile != null) {
                 new FileOutputStream(stderrRedirectFile).close();
@@ -73,7 +81,7 @@ public class Main {
             if (name.equals("echo")) {
                 PrintStream out = System.out;
                 if (stdoutRedirectFile != null) {
-                    out = new PrintStream(new FileOutputStream(stdoutRedirectFile));
+                    out = new PrintStream(new FileOutputStream(stdoutRedirectFile, stdoutAppend));
                 }
                 try {
                     if (parts.length > 1) {
@@ -97,7 +105,7 @@ public class Main {
             }
 
             if (name.equals("pwd")) {
-                printStdOut(System.getProperty("user.dir"), stdoutRedirectFile);
+                printStdOut(System.getProperty("user.dir"), stdoutRedirectFile, stdoutAppend);
                 continue;
             }
 
@@ -147,24 +155,24 @@ public class Main {
                 if (parts.length > 1) {
                     String target = parts[1];
                     if (isBuiltin(target)) {
-                        printStdOut(target + " is a shell builtin", stdoutRedirectFile);
+                        printStdOut(target + " is a shell builtin", stdoutRedirectFile, stdoutAppend);
                     } else {
                         String pathResult = findExecutableInPath(target);
                         if (pathResult != null) {
-                            printStdOut(target + " is " + pathResult, stdoutRedirectFile);
+                            printStdOut(target + " is " + pathResult, stdoutRedirectFile, stdoutAppend);
                         } else {
                             printStdErr(target + ": not found", stderrRedirectFile);
                         }
                     }
                 } else {
-                    printStdOut(name + ": not found", stdoutRedirectFile);
+                    printStdOut(name + ": not found", stdoutRedirectFile, stdoutAppend);
                 }
                 continue;
             }
 
             String executablePath = findExecutableInPath(name);
             if (executablePath != null) {
-                runExternalCommand(executablePath, parts, stdoutRedirectFile, stderrRedirectFile);
+                runExternalCommand(executablePath, parts, stdoutRedirectFile, stdoutAppend, stderrRedirectFile);
                 continue;
             }
 
@@ -176,10 +184,10 @@ public class Main {
         return command.equals("echo") || command.equals("exit") || command.equals("type") || command.equals("pwd") || command.equals("cd");
     }
 
-    private static void printStdOut(String message, File stdoutRedirectFile) throws Exception {
+    private static void printStdOut(String message, File stdoutRedirectFile, boolean append) throws Exception {
         PrintStream out = System.out;
         if (stdoutRedirectFile != null) {
-            out = new PrintStream(new FileOutputStream(stdoutRedirectFile));
+            out = new PrintStream(new FileOutputStream(stdoutRedirectFile, append));
         }
         try {
             out.println(message);
@@ -322,7 +330,7 @@ public class Main {
         return null;
     }
 
-    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, File stderrRedirectFile) throws Exception {
+    private static void runExternalCommand(String executablePath, String[] parts, File stdoutRedirectFile, boolean stdoutAppend, File stderrRedirectFile) throws Exception {
         List<String> command = new ArrayList<>();
         // Use the original program name as argv[0] so the child process sees the expected program name
         command.add(parts[0]);
@@ -334,7 +342,11 @@ public class Main {
         // Ensure external processes run in the shell's current working directory
         builder.directory(new File(System.getProperty("user.dir")));
         if (stdoutRedirectFile != null) {
-            builder.redirectOutput(ProcessBuilder.Redirect.to(stdoutRedirectFile));
+            if (stdoutAppend) {
+                builder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirectFile));
+            } else {
+                builder.redirectOutput(ProcessBuilder.Redirect.to(stdoutRedirectFile));
+            }
         } else {
             builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
