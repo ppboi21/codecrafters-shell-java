@@ -53,16 +53,19 @@ public class Main {
             if (name.equals("cd")) {
                 if (parts.length > 1) {
                     String target = parts[1];
-                    if (target.startsWith("/")) {
-                        File dir = new File(target);
-                        if (dir.isDirectory()) {
-                            // update the JVM's idea of the working directory
-                            System.setProperty("user.dir", dir.getCanonicalPath());
-                        } else {
-                            System.out.println("cd: " + target + ": No such file or directory");
-                        }
+                    File targetFile = new File(target);
+                    File resolved;
+                    if (targetFile.isAbsolute()) {
+                        resolved = targetFile;
                     } else {
-                        // For this stage we only handle absolute paths; ignore others
+                        resolved = new File(System.getProperty("user.dir"), target);
+                    }
+
+                    File canonical = resolved.getCanonicalFile();
+                    if (canonical.isDirectory()) {
+                        // update the JVM's idea of the working directory
+                        System.setProperty("user.dir", canonical.getPath());
+                    } else {
                         System.out.println("cd: " + target + ": No such file or directory");
                     }
                 } else {
